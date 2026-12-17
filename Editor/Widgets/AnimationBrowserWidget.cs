@@ -23,6 +23,9 @@ public sealed class AnimationBrowserWidget : PanelWidget
     private string _search = "";
     private string _folderFilter = "All folders";
     private SortMode _sortMode;
+    private bool _shuffle;
+    private bool _autoAdvance;
+    private int _lastAutoAdvancedIndex = -1;
     private string _lastSearch = "";
     private int _lastComponentId = -1;
     private int _lastAnimationCount = -1;
@@ -90,6 +93,7 @@ public sealed class AnimationBrowserWidget : PanelWidget
         }
 
         DrawFilters(mesh);
+        AdvanceWhenFinished(mesh);
         DrawPlaybackControls(mesh);
         DrawAnimationList(mesh);
     }
@@ -256,14 +260,17 @@ public sealed class AnimationBrowserWidget : PanelWidget
         ImGui.SameLine();
 
         if (ImGui.Button($"{Settings.AngleRightIcon}  Next", new Vector2(transportWidth, buttonHeight)))
-            MoveSelection(mesh, 1);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Next animation  (→)");
+            MoveNext(mesh);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Next animation");
         ImGui.EndDisabled();
 
+        ImGui.SameLine();
+        ImGui.Checkbox("Shuffle", ref _shuffle);
         if (mesh.Playback is { } current)
         {
+            if (ImGui.Checkbox("Loop", ref current.IsLooping)) _lastAutoAdvancedIndex = -1;
             ImGui.SameLine();
-            ImGui.Checkbox("Loop", ref current.IsLooping);
+            ImGui.Checkbox("Auto-next", ref _autoAdvance);
 
             ImGui.TextUnformatted(mesh.Animation?.Name ?? "Select an animation");
             ImGui.SameLine();
@@ -280,6 +287,41 @@ public sealed class AnimationBrowserWidget : PanelWidget
         {
             ImGui.TextDisabled("Choose a result or use Next to preview an animation.");
         }
+    }
+
+    private void MoveNext(SkeletalMeshComponent mesh)
+    {
+        if (_shuffle && _rows.Count > 1)
+        {
+            var current = _rows.IndexOf(mesh.SelectedAnimationIndex);
+            var choice = Random.Shared.Next(_rows.Count - 1);
+            if (current >= 0 && choice >= current) choice++;
+            mesh.SelectCompatibleAnimation(_rows[choice]);
+            AddRecent(mesh.CompatibleAnimations[_rows[choice]]);
+            return;
+        }
+
+        MoveSelection(mesh, 1);
+    }
+
+    private void AdvanceWhenFinished(SkeletalMeshComponent mesh)
+    {
+        if (!_autoAdvance || mesh.Playback is not { IsPlaying: true, IsLooping: false } playback || playback.Duration <= 0f)
+        {
+            _lastAutoAdvancedIndex = -1;
+            return;
+        }
+
+        if (playback.Time < playback.Duration)
+        {
+            _lastAutoAdvancedIndex = -1;
+            return;
+        }
+
+        if (_lastAutoAdvancedIndex == mesh.SelectedAnimationIndex) return;
+        _lastAutoAdvancedIndex = mesh.SelectedAnimationIndex;
+        if (_rows.Count > 1) MoveNext(mesh);
+        else playback.Seek(0f);
     }
 
     private void MoveSelection(SkeletalMeshComponent mesh, int delta)
