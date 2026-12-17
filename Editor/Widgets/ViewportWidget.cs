@@ -79,14 +79,14 @@ public class ViewportWidget : PanelWidget
         {
             captured |= component switch
             {
-                SkinnedMeshComponent mesh when editor.IsSkeletonTreeOpen => editor._skeletonEditor.Draw(context, mesh),
+                SkinnedMeshComponent mesh when editor.ShowSkeletonOverlay => editor._skeletonEditor.Draw(context, mesh),
                 DirectionalLightComponent light => editor._sunOverlay.Draw(context, light),
                 SpatialComponent { IsEditable: true } spatial => DrawGizmo(context, spatial),
                 _ => false
             };
         }
 
-        using (Profiler.Cpu("Toolbar")) DrawToolbar(editor, contentPos, component is SpatialComponent { IsEditable: true } || editor.IsSkeletonTreeOpen);
+        using (Profiler.Cpu("Toolbar")) DrawToolbar(editor, contentPos, component, component is SpatialComponent { IsEditable: true } || editor.ShowSkeletonOverlay);
         using (Profiler.Cpu("Cards")) DrawCards(editor, contentPos, contentSize);
 
         DrawFooterOverlay(contentPos, contentSize, camera.GetLocalTransform().Position);
@@ -115,7 +115,7 @@ public class ViewportWidget : PanelWidget
         }
     }
 
-    private void DrawToolbar(EditorManager editor, Vector2 contentPos, bool gizmo)
+    private void DrawToolbar(EditorManager editor, Vector2 contentPos, ActorComponent? component, bool gizmo)
     {
         var style = ImGui.GetStyle();
         ImGui.SetCursorScreenPos(contentPos + new Vector2(Padding, Padding));
@@ -129,6 +129,12 @@ public class ViewportWidget : PanelWidget
         if (Button(Settings.CircleHalfStrokeIcon,editor.Pipeline.Shadows, "Shadows")) editor.Pipeline.Shadows = !editor.Pipeline.Shadows;
         ImGui.SameLine();
         if (Button(Settings.DrawPolygonIcon, editor.Wireframe.Enabled, "Wireframe", DeviceInfo.HasFragmentBarycentric)) editor.Wireframe.Enabled = !editor.Wireframe.Enabled;
+
+        if (component is SkinnedMeshComponent)
+        {
+            Separator();
+            if (Button("Skeleton", editor.ShowSkeletonOverlay, "Show or hide the skeleton overlay")) editor.ShowSkeletonOverlay = !editor.ShowSkeletonOverlay;
+        }
 
         Separator();
         SystemButton<BillboardSystem>(Settings.ChalkboardIcon, "Billboards");
