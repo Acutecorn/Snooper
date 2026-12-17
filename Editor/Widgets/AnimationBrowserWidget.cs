@@ -253,7 +253,7 @@ public sealed class AnimationBrowserWidget : PanelWidget
                         var animation = mesh.CompatibleAnimations[index];
                         var selected = index == mesh.SelectedAnimationIndex;
                         ImGui.PushID(index);
-                        if (ImGui.Selectable($"{animation.Name}##animation", selected, ImGuiSelectableFlags.SpanAvailWidth))
+                        if (ImGui.Selectable($"{animation.Name}##animation", selected))
                         {
                             mesh.SelectCompatibleAnimation(index);
                             AddRecent(animation);
