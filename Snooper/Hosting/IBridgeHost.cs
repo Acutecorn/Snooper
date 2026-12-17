@@ -8,6 +8,10 @@ using System.Threading.Tasks;
 
 namespace Snooper.Hosting;
 
+public sealed record AnimationAssetReference(string Path, string Name);
+
+public sealed record AnimationSearchProgress(int FilesScanned, int TotalFiles, int CandidateAnimations, int CompatibleAnimations);
+
 public interface IBridgeHost
 {
     public string Name { get; }
@@ -15,8 +19,11 @@ public interface IBridgeHost
 
     public bool CanBrowseAssets => false;
 
-    public Task<IReadOnlyList<UAnimationAsset>> FindCompatibleAnimationsAsync(FGuid skeletonGuid, CancellationToken cancellationToken = default)
-        => Task.FromResult<IReadOnlyList<UAnimationAsset>>([]);
+    public Task<IReadOnlyList<AnimationAssetReference>> FindCompatibleAnimationsAsync(FGuid skeletonGuid, IProgress<AnimationSearchProgress>? progress = null, CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<AnimationAssetReference>>([]);
+
+    public UAnimationAsset LoadAnimation(AnimationAssetReference animation)
+        => throw new NotSupportedException($"{Name} cannot load animations from the asset browser.");
 
 #if DEBUG
     public bool SuppressViewerLogs { get; set; }
