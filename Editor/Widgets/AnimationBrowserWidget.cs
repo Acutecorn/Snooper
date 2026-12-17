@@ -128,29 +128,55 @@ public sealed class AnimationBrowserWidget : PanelWidget
 
     private void DrawFilters(SkeletalMeshComponent mesh)
     {
-        var style = ImGui.GetStyle();
         if (ModeButton("All", ListMode.All)) { _mode = ListMode.All; _rowsDirty = true; }
         ImGui.SameLine();
         if (ModeButton($"Favorites ({_favorites.Count:N0})", ListMode.Favorites)) { _mode = ListMode.Favorites; _rowsDirty = true; }
         ImGui.SameLine();
         if (ModeButton($"Recent ({_recent.Count:N0})", ListMode.Recent)) { _mode = ListMode.Recent; _rowsDirty = true; }
 
-        if (_rowsDirty) RebuildRows(mesh);
-
-        ImGui.SameLine();
-        var selected = mesh.SelectedAnimationIndex >= 0 && mesh.SelectedAnimationIndex < mesh.CompatibleAnimations.Count
-            ? mesh.CompatibleAnimations[mesh.SelectedAnimationIndex]
-            : null;
-        var filteredIndex = selected == null ? -1 : _rows.IndexOf(mesh.SelectedAnimationIndex);
-        var position = filteredIndex >= 0 ? $"{filteredIndex + 1:N0} / {_rows.Count:N0}" : $"- / {_rows.Count:N0}";
-        ImGui.TextDisabled(position);
-
         if (_lastSearch != _search)
         {
             _lastSearch = _search;
             _rowsDirty = true;
         }
+
+        ImGui.SetNextItemWidth(MathF.Max(110f, ImGui.GetContentRegionAvail().X * 0.48f));
+        if (ImGui.BeginCombo("##AnimationFolder", _folderFilter))
+        {
+            if (ImGui.Selectable("All folders", _folderFilter == "All folders"))
+            {
+                _folderFilter = "All folders";
+                _rowsDirty = true;
+            }
+            foreach (var folder in _folders)
+            {
+                if (!ImGui.Selectable(folder, _folderFilter == folder)) continue;
+                _folderFilter = folder;
+                _rowsDirty = true;
+            }
+            ImGui.EndCombo();
+        }
+
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(MathF.Max(105f, ImGui.GetContentRegionAvail().X * 0.45f));
+        var sortLabel = _sortMode switch
+        {
+            SortMode.Folder => "Folder",
+            SortMode.Path => "Path",
+            _ => "Name A-Z"
+        };
+        if (ImGui.BeginCombo("##AnimationSort", sortLabel))
+        {
+            if (ImGui.Selectable("Name A-Z", _sortMode == SortMode.Name)) { _sortMode = SortMode.Name; _rowsDirty = true; }
+            if (ImGui.Selectable("Folder", _sortMode == SortMode.Folder)) { _sortMode = SortMode.Folder; _rowsDirty = true; }
+            if (ImGui.Selectable("Path", _sortMode == SortMode.Path)) { _sortMode = SortMode.Path; _rowsDirty = true; }
+            ImGui.EndCombo();
+        }
+
         if (_rowsDirty) RebuildRows(mesh);
+        ImGui.SameLine();
+        var filteredIndex = _rows.IndexOf(mesh.SelectedAnimationIndex);
+        ImGui.TextDisabled(filteredIndex >= 0 ? $"{filteredIndex + 1:N0} / {_rows.Count:N0}" : $"- / {_rows.Count:N0}");
 
         bool ModeButton(string label, ListMode mode)
         {
