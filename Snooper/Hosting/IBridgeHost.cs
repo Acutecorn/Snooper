@@ -38,4 +38,3 @@ internal sealed class StandaloneHost : IBridgeHost
     public ExportSession Session { get; } = new();
     public void ShowExportSession() => throw new NotImplementedException();
 }
-

@@ -267,4 +267,3 @@ public class SkeletalMeshComponent : SkinnedMeshComponent
 
     public override object Clone() => new SkeletalMeshComponent(this);
 }
-

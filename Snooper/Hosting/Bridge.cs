@@ -98,4 +98,3 @@ public static class Bridge
 
     private sealed record Delivery(AssetRequest Request, UObject Asset);
 }
-
