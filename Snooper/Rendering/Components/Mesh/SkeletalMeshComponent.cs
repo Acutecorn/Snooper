@@ -210,6 +210,9 @@ public class SkeletalMeshComponent : SkinnedMeshComponent
             return;
         }
 
+        if (_animationSearchCompleted && _animationSearchProgress is { } completedProgress)
+            ImGui.TextDisabled($"{_compatibleAnimations.Count:N0} compatible animations found · scanned {completedProgress.FilesScanned:N0} packages ({completedProgress.CandidateAnimations:N0} animation assets checked)");
+
         if (_compatibleAnimations.Count == 0)
         {
             ImGui.TextDisabled(_animationSearchCompleted
@@ -218,9 +221,7 @@ public class SkeletalMeshComponent : SkinnedMeshComponent
             return;
         }
 
-        if (_animationSearchProgress is { } completedProgress)
-            ImGui.TextDisabled($"{_compatibleAnimations.Count:N0} compatible animations found · scanned {completedProgress.FilesScanned:N0} packages ({completedProgress.CandidateAnimations:N0} animation assets checked)");
-        else
+        if (_animationSearchProgress is null)
             ImGui.TextDisabled($"{_compatibleAnimations.Count:N0} compatible animations");
         ImGui.SameLine();
         if (ImGui.Button("Previous")) SelectAnimation(_selectedAnimationIndex <= 0 ? _compatibleAnimations.Count - 1 : _selectedAnimationIndex - 1);
