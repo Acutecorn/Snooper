@@ -22,6 +22,7 @@ public sealed class AnimationBrowserWidget : PanelWidget
     private string _lastSearch = "";
     private int _lastComponentId = -1;
     private int _lastAnimationCount = -1;
+    private string? _lastPlayedKey;
     private ListMode _mode;
     private bool _rowsDirty = true;
 
@@ -42,6 +43,17 @@ public sealed class AnimationBrowserWidget : PanelWidget
             _lastAnimationCount = mesh.CompatibleAnimations.Count;
             _rowsDirty = true;
         }
+
+        if (mesh.Animation is { } currentAnimation)
+        {
+            var key = $"{currentAnimation.Path}|{currentAnimation.Name}";
+            if (_lastPlayedKey != key)
+            {
+                _lastPlayedKey = key;
+                AddRecent(new AnimationAssetReference(currentAnimation.Path, currentAnimation.Name));
+            }
+        }
+        else _lastPlayedKey = null;
 
         DrawHeader(editor, mesh);
         if (mesh.IsSearchingAnimations)
@@ -84,7 +96,8 @@ public sealed class AnimationBrowserWidget : PanelWidget
         ImGui.TextDisabled($"{mesh.CompatibleAnimations.Count:N0} compatible animations");
 
         ImGui.SameLine();
-        ImGui.Checkbox("Show Skeleton", ref editor.ShowSkeletonOverlay);
+        var showSkeleton = editor.ShowSkeletonOverlay;
+        if (ImGui.Checkbox("Show Skeleton", ref showSkeleton)) editor.ShowSkeletonOverlay = showSkeleton;
 
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 132f);
         if (ImGui.InputTextWithHint("##AnimationFilter", $"{Settings.MagnifyingGlassIcon}  Filter by name or path", ref _search, 256,
@@ -111,11 +124,11 @@ public sealed class AnimationBrowserWidget : PanelWidget
     private void DrawFilters(SkeletalMeshComponent mesh)
     {
         var style = ImGui.GetStyle();
-        if (ModeButton("All", ListMode.All)) _mode = ListMode.All;
+        if (ModeButton("All", ListMode.All)) { _mode = ListMode.All; _rowsDirty = true; }
         ImGui.SameLine();
-        if (ModeButton($"Favorites ({_favorites.Count:N0})", ListMode.Favorites)) _mode = ListMode.Favorites;
+        if (ModeButton($"Favorites ({_favorites.Count:N0})", ListMode.Favorites)) { _mode = ListMode.Favorites; _rowsDirty = true; }
         ImGui.SameLine();
-        if (ModeButton($"Recent ({_recent.Count:N0})", ListMode.Recent)) _mode = ListMode.Recent;
+        if (ModeButton($"Recent ({_recent.Count:N0})", ListMode.Recent)) { _mode = ListMode.Recent; _rowsDirty = true; }
 
         ImGui.SameLine();
         var selected = mesh.SelectedAnimationIndex >= 0 && mesh.SelectedAnimationIndex < mesh.CompatibleAnimations.Count
