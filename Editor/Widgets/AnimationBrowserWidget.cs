@@ -11,6 +11,7 @@ namespace Editor.Widgets;
 public sealed class AnimationBrowserWidget : PanelWidget
 {
     private enum ListMode { All, Favorites, Recent }
+    private enum SortMode { Name, Folder, Path }
 
     public override string PanelTitle => "Animations";
     public override PanelGroup Group => PanelGroup.Editor;
@@ -18,7 +19,10 @@ public sealed class AnimationBrowserWidget : PanelWidget
     private readonly HashSet<string> _favorites = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _recent = [];
     private readonly List<int> _rows = [];
+    private readonly List<string> _folders = [];
     private string _search = "";
+    private string _folderFilter = "All folders";
+    private SortMode _sortMode;
     private string _lastSearch = "";
     private int _lastComponentId = -1;
     private int _lastAnimationCount = -1;
@@ -41,6 +45,7 @@ public sealed class AnimationBrowserWidget : PanelWidget
         {
             _lastComponentId = mesh.Id;
             _lastAnimationCount = mesh.CompatibleAnimations.Count;
+            RebuildFolderChoices(mesh);
             _rowsDirty = true;
         }
 
@@ -275,6 +280,27 @@ public sealed class AnimationBrowserWidget : PanelWidget
             }
         }
         ImGui.EndChild();
+    }
+
+    private void RebuildFolderChoices(SkeletalMeshComponent mesh)
+    {
+        _folders.Clear();
+        _folders.AddRange(mesh.CompatibleAnimations
+            .Select(animation => FolderGroup(animation.Path))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(folder => folder, StringComparer.OrdinalIgnoreCase));
+        if (_folderFilter != "All folders" && !_folders.Contains(_folderFilter, StringComparer.OrdinalIgnoreCase))
+            _folderFilter = "All folders";
+    }
+
+    private static string FolderGroup(string path)
+    {
+        var normalized = path.Replace('\\', '/');
+        var gameIndex = normalized.IndexOf("/Game/", StringComparison.OrdinalIgnoreCase);
+        var relative = gameIndex >= 0 ? normalized[(gameIndex + 6)..] : normalized.Trim('/');
+        var slash = relative.IndexOf('/');
+        var folder = slash >= 0 ? relative[..slash] : relative;
+        return string.IsNullOrWhiteSpace(folder) ? "(root)" : folder;
     }
 
     private void AddRecent(AnimationAssetReference animation)
