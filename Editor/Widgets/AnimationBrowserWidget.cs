@@ -233,37 +233,50 @@ public sealed class AnimationBrowserWidget : PanelWidget
 
     private void DrawPlaybackControls(SkeletalMeshComponent mesh)
     {
-        ImGui.Separator();
-        ImGui.BeginDisabled(mesh.CompatibleAnimations.Count == 0);
-        if (ImGui.Button("Previous") || (!ImGui.GetIO().WantTextInput && ImGui.IsWindowFocused() && ImGui.IsKeyPressed(ImGuiKey.LeftArrow)))
+        ImGui.SeparatorText("Playback");
+        var buttonHeight = ImGui.GetFrameHeight() * 1.2f;
+        var transportWidth = MathF.Max(74f, (ImGui.GetContentRegionAvail().X - 84f) / 3f);
+
+        ImGui.BeginDisabled(_rows.Count == 0);
+        if (ImGui.Button($"{Settings.AngleLeftIcon}  Previous", new Vector2(transportWidth, buttonHeight)))
             MoveSelection(mesh, -1);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Previous animation  (←)");
         ImGui.SameLine();
-        if (ImGui.Button(mesh.Playback is { IsPlaying: true } ? "Pause" : "Play"))
+
+        var playing = mesh.Playback is { IsPlaying: true };
+        if (ImGui.Button(playing ? "Pause" : $"{Settings.PlayIcon}  Play", new Vector2(transportWidth, buttonHeight)))
         {
             if (mesh.Playback is { } playback) playback.IsPlaying = !playback.IsPlaying;
             else if (mesh.SelectedAnimationIndex >= 0) mesh.SelectCompatibleAnimation(mesh.SelectedAnimationIndex);
             else if (_rows.Count > 0) mesh.SelectCompatibleAnimation(_rows[0]);
         }
         ImGui.SameLine();
-        if (ImGui.Button("Next") || (!ImGui.GetIO().WantTextInput && ImGui.IsWindowFocused() && ImGui.IsKeyPressed(ImGuiKey.RightArrow)))
+
+        if (ImGui.Button($"{Settings.AngleRightIcon}  Next", new Vector2(transportWidth, buttonHeight)))
             MoveSelection(mesh, 1);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Next animation  (→)");
+        ImGui.EndDisabled();
 
         if (mesh.Playback is { } current)
         {
             ImGui.SameLine();
             ImGui.Checkbox("Loop", ref current.IsLooping);
 
-            ImGui.TextDisabled(mesh.Animation?.Name ?? "No animation selected");
+            ImGui.TextUnformatted(mesh.Animation?.Name ?? "Select an animation");
             ImGui.SameLine();
-            ImGui.SetNextItemWidth(MathF.Max(90f, ImGui.GetContentRegionAvail().X - 68f));
+            ImGui.TextDisabled($"({current.Duration:0.00}s)");
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(MathF.Min(82f, ImGui.GetContentRegionAvail().X));
+            ImGui.DragFloat("##AnimationSpeed", ref current.PlayRate, 0.01f, 0.1f, 5f, "%.2fx", ImGuiSliderFlags.AlwaysClamp);
+
             var time = current.Time;
             if (ImGui.SliderFloat("##AnimationTime", ref time, 0f, MathF.Max(current.Duration, 0.01f), "%.2fs"))
                 current.Seek(time);
-            ImGui.SameLine();
-            ImGui.SetNextItemWidth(64f);
-            ImGui.DragFloat("##AnimationSpeed", ref current.PlayRate, 0.01f, 0.1f, 5f, "%.2fx", ImGuiSliderFlags.AlwaysClamp);
         }
-        ImGui.EndDisabled();
+        else
+        {
+            ImGui.TextDisabled("Choose a result or use Next to preview an animation.");
+        }
     }
 
     private void MoveSelection(SkeletalMeshComponent mesh, int delta)
