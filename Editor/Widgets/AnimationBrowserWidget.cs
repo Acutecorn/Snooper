@@ -1,0 +1,262 @@
+using System.Numerics;
+using Editor.Managers;
+using ImGuiNET;
+using Snooper;
+using Snooper.Hosting;
+using Snooper.Rendering.Components.Mesh;
+using Snooper.UI;
+
+namespace Editor.Widgets;
+
+public sealed class AnimationBrowserWidget : PanelWidget
+{
+    private enum ListMode { All, Favorites, Recent }
+
+    public override string PanelTitle => "Animations";
+    public override PanelGroup Group => PanelGroup.Editor;
+
+    private readonly HashSet<string> _favorites = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string> _recent = [];
+    private readonly List<int> _rows = [];
+    private string _search = "";
+    private string _lastSearch = "";
+    private int _lastComponentId = -1;
+    private int _lastAnimationCount = -1;
+    private ListMode _mode;
+    private bool _rowsDirty = true;
+
+    protected override void DrawContents(EditorManager editor)
+    {
+        var mesh = editor.SelectedComponent as SkeletalMeshComponent
+                   ?? editor.SelectedActor?.RootComponent as SkeletalMeshComponent;
+        if (mesh == null)
+        {
+            ImGui.TextDisabled("Select a skeletal mesh to browse compatible animations.");
+            return;
+        }
+
+        mesh.UpdateAnimationSearch();
+        if (_lastComponentId != mesh.Id || _lastAnimationCount != mesh.CompatibleAnimations.Count)
+        {
+            _lastComponentId = mesh.Id;
+            _lastAnimationCount = mesh.CompatibleAnimations.Count;
+            _rowsDirty = true;
+        }
+
+        DrawHeader(editor, mesh);
+        if (mesh.IsSearchingAnimations)
+        {
+            var progress = mesh.AnimationSearchProgress;
+            var fraction = progress is { TotalFiles: > 0 } p ? (float)p.FilesScanned / p.TotalFiles : 0f;
+            ImGui.ProgressBar(fraction, new Vector2(-1, 0), progress is { } value
+                ? $"{value.FilesScanned:N0}/{value.TotalFiles:N0} packages · {value.CompatibleAnimations:N0} matches"
+                : "Searching game assets…");
+            return;
+        }
+
+        if (mesh.AnimationSearchError is { } error)
+        {
+            ImGui.TextWrapped($"Could not find animations: {error}");
+            return;
+        }
+
+        if (!mesh.AnimationSearchCompleted)
+        {
+            ImGui.TextDisabled("Find compatible animations for this skeleton.");
+            return;
+        }
+
+        if (mesh.CompatibleAnimations.Count == 0)
+        {
+            ImGui.TextDisabled("No compatible animations were found for this skeleton.");
+            return;
+        }
+
+        DrawFilters(mesh);
+        DrawPlaybackControls(mesh);
+        DrawAnimationList(mesh);
+    }
+
+    private void DrawHeader(EditorManager editor, SkeletalMeshComponent mesh)
+    {
+        ImGui.TextUnformatted(mesh.Descriptor.Skeleton?.Name ?? mesh.Name);
+        ImGui.SameLine();
+        ImGui.TextDisabled($"{mesh.CompatibleAnimations.Count:N0} compatible animations");
+
+        ImGui.SameLine();
+        ImGui.Checkbox("Show Skeleton", ref editor.ShowSkeletonOverlay);
+
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 132f);
+        if (ImGui.InputTextWithHint("##AnimationFilter", $"{Settings.MagnifyingGlassIcon}  Filter by name or path", ref _search, 256,
+                ImGuiInputTextFlags.AutoSelectAll | ImGuiInputTextFlags.EscapeClearsAll))
+        {
+            _lastSearch = _search;
+            _rowsDirty = true;
+        }
+        ImGui.SameLine();
+        ImGui.BeginDisabled(mesh.IsSearchingAnimations);
+        if (ImGui.Button(mesh.AnimationSearchCompleted ? "Rescan" : "Find"))
+        {
+            mesh.FindCompatibleAnimations();
+            _rowsDirty = true;
+        }
+        ImGui.EndDisabled();
+
+        if (mesh.AnimationSearchProgress is { } progress && mesh.AnimationSearchCompleted)
+        {
+            ImGui.TextDisabled($"Scanned {progress.FilesScanned:N0} packages · checked {progress.CandidateAnimations:N0} animation assets");
+        }
+    }
+
+    private void DrawFilters(SkeletalMeshComponent mesh)
+    {
+        var style = ImGui.GetStyle();
+        if (ModeButton("All", ListMode.All)) _mode = ListMode.All;
+        ImGui.SameLine();
+        if (ModeButton($"Favorites ({_favorites.Count:N0})", ListMode.Favorites)) _mode = ListMode.Favorites;
+        ImGui.SameLine();
+        if (ModeButton($"Recent ({_recent.Count:N0})", ListMode.Recent)) _mode = ListMode.Recent;
+
+        ImGui.SameLine();
+        var selected = mesh.SelectedAnimationIndex >= 0 && mesh.SelectedAnimationIndex < mesh.CompatibleAnimations.Count
+            ? mesh.CompatibleAnimations[mesh.SelectedAnimationIndex]
+            : null;
+        var filteredIndex = selected == null ? -1 : _rows.IndexOf(mesh.SelectedAnimationIndex);
+        var position = filteredIndex >= 0 ? $"{filteredIndex + 1:N0} / {_rows.Count:N0}" : $"— / {_rows.Count:N0}";
+        ImGui.TextDisabled(position);
+
+        if (_lastSearch != _search)
+        {
+            _lastSearch = _search;
+            _rowsDirty = true;
+        }
+        if (_rowsDirty) RebuildRows(mesh);
+
+        bool ModeButton(string label, ListMode mode)
+        {
+            if (_mode == mode) ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetColorU32(ImGuiCol.ButtonActive));
+            var clicked = ImGui.Button(label);
+            if (_mode == mode) ImGui.PopStyleColor();
+            return clicked;
+        }
+    }
+
+    private void RebuildRows(SkeletalMeshComponent mesh)
+    {
+        _rows.Clear();
+        var query = _search.Trim();
+        var animations = mesh.CompatibleAnimations;
+
+        IEnumerable<int> candidates = _mode switch
+        {
+            ListMode.Favorites => Enumerable.Range(0, animations.Count).Where(i => _favorites.Contains(Key(animations[i]))),
+            ListMode.Recent => _recent.Select(key => FindByKey(animations, key)).Where(i => i >= 0),
+            _ => Enumerable.Range(0, animations.Count)
+        };
+
+        foreach (var i in candidates)
+        {
+            var animation = animations[i];
+            if (query.Length > 0
+                && !animation.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                && !animation.Path.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
+            _rows.Add(i);
+        }
+
+        _rowsDirty = false;
+
+        static int FindByKey(IReadOnlyList<AnimationAssetReference> list, string key)
+        {
+            for (var i = 0; i < list.Count; i++)
+                if (Key(list[i]) == key) return i;
+            return -1;
+        }
+    }
+
+    private void DrawPlaybackControls(SkeletalMeshComponent mesh)
+    {
+        ImGui.Separator();
+        ImGui.BeginDisabled(mesh.CompatibleAnimations.Count == 0);
+        if (ImGui.Button("Previous") || (!ImGui.GetIO().WantTextInput && ImGui.IsKeyPressed(ImGuiKey.LeftArrow)))
+            mesh.SelectRelativeAnimation(-1);
+        ImGui.SameLine();
+        if (ImGui.Button(mesh.Playback is { IsPlaying: true } ? "Pause" : "Play"))
+        {
+            if (mesh.Playback is { } playback) playback.IsPlaying = !playback.IsPlaying;
+            else if (mesh.SelectedAnimationIndex >= 0) mesh.SelectCompatibleAnimation(mesh.SelectedAnimationIndex);
+            else if (_rows.Count > 0) mesh.SelectCompatibleAnimation(_rows[0]);
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("Next") || (!ImGui.GetIO().WantTextInput && ImGui.IsKeyPressed(ImGuiKey.RightArrow)))
+            mesh.SelectRelativeAnimation(1);
+
+        if (mesh.Playback is { } current)
+        {
+            ImGui.SameLine();
+            ImGui.Checkbox("Loop", ref current.IsLooping);
+
+            ImGui.TextDisabled(mesh.Animation?.Name ?? "No animation selected");
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(MathF.Max(90f, ImGui.GetContentRegionAvail().X - 68f));
+            var time = current.Time;
+            if (ImGui.SliderFloat("##AnimationTime", ref time, 0f, MathF.Max(current.Duration, 0.01f), "%.2fs"))
+                current.Seek(time);
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(64f);
+            ImGui.DragFloat("##AnimationSpeed", ref current.PlayRate, 0.01f, 0.1f, 5f, "%.2fx", ImGuiSliderFlags.AlwaysClamp);
+        }
+        ImGui.EndDisabled();
+    }
+
+    private void DrawAnimationList(SkeletalMeshComponent mesh)
+    {
+        var height = ImGui.GetTextLineHeightWithSpacing();
+        if (ImGui.BeginChild("##AnimationRows", Vector2.Zero, ImGuiChildFlags.FrameStyle))
+        {
+            unsafe
+            {
+                var clipper = new ImGuiListClipperPtr(ImGuiNative.ImGuiListClipper_ImGuiListClipper());
+                clipper.Begin(_rows.Count, height);
+                while (clipper.Step())
+                {
+                    for (var row = clipper.DisplayStart; row < clipper.DisplayEnd; row++)
+                    {
+                        var index = _rows[row];
+                        var animation = mesh.CompatibleAnimations[index];
+                        var selected = index == mesh.SelectedAnimationIndex;
+                        ImGui.PushID(index);
+                        if (ImGui.Selectable($"{animation.Name}##animation", selected, ImGuiSelectableFlags.SpanAvailWidth))
+                        {
+                            mesh.SelectCompatibleAnimation(index);
+                            AddRecent(animation);
+                        }
+                        if (ImGui.IsItemHovered()) ImGui.SetTooltip(animation.Path);
+
+                        ImGui.SameLine(ImGui.GetWindowWidth() - ImGui.GetFrameHeight() * 1.7f);
+                        var favorite = _favorites.Contains(Key(animation));
+                        if (ImGui.SmallButton(favorite ? "★" : "☆"))
+                        {
+                            if (!(_favorites.Remove(Key(animation)))) _favorites.Add(Key(animation));
+                            _rowsDirty = true;
+                        }
+                        ImGui.PopID();
+                    }
+                }
+                clipper.End();
+                clipper.Destroy();
+            }
+        }
+        ImGui.EndChild();
+    }
+
+    private void AddRecent(AnimationAssetReference animation)
+    {
+        var key = Key(animation);
+        _recent.Remove(key);
+        _recent.Insert(0, key);
+        if (_recent.Count > 30) _recent.RemoveAt(_recent.Count - 1);
+        _rowsDirty = true;
+    }
+
+    private static string Key(AnimationAssetReference animation) => $"{animation.Path}|{animation.Name}";
+}
