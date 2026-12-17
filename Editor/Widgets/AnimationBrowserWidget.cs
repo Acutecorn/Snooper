@@ -203,11 +203,23 @@ public sealed class AnimationBrowserWidget : PanelWidget
         foreach (var i in candidates)
         {
             var animation = animations[i];
+            if (_folderFilter != "All folders" && !FolderGroup(animation.Path).Equals(_folderFilter, StringComparison.OrdinalIgnoreCase)) continue;
             if (query.Length > 0
                 && !animation.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
                 && !animation.Path.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
             _rows.Add(i);
         }
+
+        if (_sortMode == SortMode.Name)
+            _rows.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(animations[a].Name, animations[b].Name));
+        else if (_sortMode == SortMode.Folder)
+            _rows.Sort((a, b) =>
+            {
+                var folder = StringComparer.OrdinalIgnoreCase.Compare(FolderGroup(animations[a].Path), FolderGroup(animations[b].Path));
+                return folder != 0 ? folder : StringComparer.OrdinalIgnoreCase.Compare(animations[a].Name, animations[b].Name);
+            });
+        else
+            _rows.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(animations[a].Path, animations[b].Path));
 
         _rowsDirty = false;
 
