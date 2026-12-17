@@ -9,6 +9,8 @@ using Serilog;
 using Snooper.Core;
 using Snooper.Extensions;
 using Snooper.Hosting;
+using Snooper.Extensions;
+using Snooper.Hosting;
 using Snooper.Rendering.Components.Descriptors.Animations;
 using Snooper.Rendering.Components.Transforms;
 using Snooper.Rendering.Systems;
@@ -224,7 +226,7 @@ public class SkeletalMeshComponent : SkinnedMeshComponent
             {
                 var animation = _compatibleAnimations[i];
                 var selected = i == _selectedAnimationIndex;
-                if (ImGui.Selectable($"{animation.Name}  —  {animation.Path}", selected)) SelectAnimation(i);
+                if (ImGui.Selectable($"{animation.Name}  —  {animation.GetCleanPath() ?? animation.Name}", selected)) SelectAnimation(i);
                 if (selected) ImGui.SetItemDefaultFocus();
             }
             ImGui.EndCombo();
