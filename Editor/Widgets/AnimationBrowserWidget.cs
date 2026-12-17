@@ -210,16 +210,19 @@ public sealed class AnimationBrowserWidget : PanelWidget
             _rows.Add(i);
         }
 
-        if (_sortMode == SortMode.Name)
-            _rows.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(animations[a].Name, animations[b].Name));
-        else if (_sortMode == SortMode.Folder)
-            _rows.Sort((a, b) =>
-            {
-                var folder = StringComparer.OrdinalIgnoreCase.Compare(FolderGroup(animations[a].Path), FolderGroup(animations[b].Path));
-                return folder != 0 ? folder : StringComparer.OrdinalIgnoreCase.Compare(animations[a].Name, animations[b].Name);
-            });
-        else
-            _rows.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(animations[a].Path, animations[b].Path));
+        if (!(_mode == ListMode.Recent && _sortMode == SortMode.Name))
+        {
+            if (_sortMode == SortMode.Name)
+                _rows.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(animations[a].Name, animations[b].Name));
+            else if (_sortMode == SortMode.Folder)
+                _rows.Sort((a, b) =>
+                {
+                    var folder = StringComparer.OrdinalIgnoreCase.Compare(FolderGroup(animations[a].Path), FolderGroup(animations[b].Path));
+                    return folder != 0 ? folder : StringComparer.OrdinalIgnoreCase.Compare(animations[a].Name, animations[b].Name);
+                });
+            else
+                _rows.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(animations[a].Path, animations[b].Path));
+        }
 
         _rowsDirty = false;
 
