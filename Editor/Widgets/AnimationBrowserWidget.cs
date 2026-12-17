@@ -130,6 +130,8 @@ public sealed class AnimationBrowserWidget : PanelWidget
         ImGui.SameLine();
         if (ModeButton($"Recent ({_recent.Count:N0})", ListMode.Recent)) { _mode = ListMode.Recent; _rowsDirty = true; }
 
+        if (_rowsDirty) RebuildRows(mesh);
+
         ImGui.SameLine();
         var selected = mesh.SelectedAnimationIndex >= 0 && mesh.SelectedAnimationIndex < mesh.CompatibleAnimations.Count
             ? mesh.CompatibleAnimations[mesh.SelectedAnimationIndex]
@@ -190,8 +192,8 @@ public sealed class AnimationBrowserWidget : PanelWidget
     {
         ImGui.Separator();
         ImGui.BeginDisabled(mesh.CompatibleAnimations.Count == 0);
-        if (ImGui.Button("Previous") || (!ImGui.GetIO().WantTextInput && ImGui.IsKeyPressed(ImGuiKey.LeftArrow)))
-            mesh.SelectRelativeAnimation(-1);
+        if (ImGui.Button("Previous") || (!ImGui.GetIO().WantTextInput && ImGui.IsWindowFocused() && ImGui.IsKeyPressed(ImGuiKey.LeftArrow)))
+            MoveSelection(mesh, -1);
         ImGui.SameLine();
         if (ImGui.Button(mesh.Playback is { IsPlaying: true } ? "Pause" : "Play"))
         {
@@ -200,8 +202,8 @@ public sealed class AnimationBrowserWidget : PanelWidget
             else if (_rows.Count > 0) mesh.SelectCompatibleAnimation(_rows[0]);
         }
         ImGui.SameLine();
-        if (ImGui.Button("Next") || (!ImGui.GetIO().WantTextInput && ImGui.IsKeyPressed(ImGuiKey.RightArrow)))
-            mesh.SelectRelativeAnimation(1);
+        if (ImGui.Button("Next") || (!ImGui.GetIO().WantTextInput && ImGui.IsWindowFocused() && ImGui.IsKeyPressed(ImGuiKey.RightArrow)))
+            MoveSelection(mesh, 1);
 
         if (mesh.Playback is { } current)
         {
@@ -219,6 +221,19 @@ public sealed class AnimationBrowserWidget : PanelWidget
             ImGui.DragFloat("##AnimationSpeed", ref current.PlayRate, 0.01f, 0.1f, 5f, "%.2fx", ImGuiSliderFlags.AlwaysClamp);
         }
         ImGui.EndDisabled();
+    }
+
+    private void MoveSelection(SkeletalMeshComponent mesh, int delta)
+    {
+        if (_rows.Count == 0) return;
+
+        var current = _rows.IndexOf(mesh.SelectedAnimationIndex);
+        var next = current < 0
+            ? (delta > 0 ? 0 : _rows.Count - 1)
+            : (current + delta + _rows.Count) % _rows.Count;
+        var index = _rows[next];
+        mesh.SelectCompatibleAnimation(index);
+        AddRecent(mesh.CompatibleAnimations[index]);
     }
 
     private void DrawAnimationList(SkeletalMeshComponent mesh)
