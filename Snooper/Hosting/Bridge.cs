@@ -33,8 +33,9 @@ public static class Bridge
     };
 
     public static void RequestAnimation(SkeletalMeshComponent target) => Request(AssetRequest.Animation(target));
-    public static Task<IReadOnlyList<UAnimationAsset>> FindCompatibleAnimationsAsync(FGuid skeletonGuid, CancellationToken cancellationToken = default)
-        => Host.FindCompatibleAnimationsAsync(skeletonGuid, cancellationToken);
+    public static Task<IReadOnlyList<AnimationAssetReference>> FindCompatibleAnimationsAsync(FGuid skeletonGuid, IProgress<AnimationSearchProgress>? progress = null, CancellationToken cancellationToken = default)
+        => Host.FindCompatibleAnimationsAsync(skeletonGuid, progress, cancellationToken);
+    public static UAnimationAsset LoadAnimation(AnimationAssetReference animation) => Host.LoadAnimation(animation);
     public static void RequestParameter(Type assetType, object subject, string text, Action<UObject> apply) => Request(AssetRequest.Parameter(assetType, subject, text, apply));
     // public static void RequestMaterial(MeshComponent target, MaterialSection section) => Request(AssetRequest.Material(target, section));
 
