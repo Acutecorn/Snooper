@@ -137,7 +137,7 @@ public sealed class AnimationBrowserWidget : PanelWidget
             ? mesh.CompatibleAnimations[mesh.SelectedAnimationIndex]
             : null;
         var filteredIndex = selected == null ? -1 : _rows.IndexOf(mesh.SelectedAnimationIndex);
-        var position = filteredIndex >= 0 ? $"{filteredIndex + 1:N0} / {_rows.Count:N0}" : $"— / {_rows.Count:N0}";
+        var position = filteredIndex >= 0 ? $"{filteredIndex + 1:N0} / {_rows.Count:N0}" : $"- / {_rows.Count:N0}";
         ImGui.TextDisabled(position);
 
         if (_lastSearch != _search)
@@ -262,7 +262,7 @@ public sealed class AnimationBrowserWidget : PanelWidget
 
                         ImGui.SameLine(ImGui.GetWindowWidth() - ImGui.GetFrameHeight() * 1.7f);
                         var favorite = _favorites.Contains(Key(animation));
-                        if (ImGui.SmallButton(favorite ? "★" : "☆"))
+                        if (ImGui.SmallButton(favorite ? "\uf005" : "\uf006"))
                         {
                             if (!(_favorites.Remove(Key(animation)))) _favorites.Add(Key(animation));
                             _rowsDirty = true;
