@@ -1,4 +1,4 @@
-﻿using System.Numerics;
+using System.Numerics;
 using CUE4Parse_Conversion;
 using CUE4Parse.UE4.Assets.Exports.Animation;
 using CUE4Parse.UE4.Assets.Exports.Component.SkeletalMesh;
@@ -11,6 +11,7 @@ using Snooper.Rendering.Components.Descriptors.Animations;
 using Snooper.Rendering.Components.Transforms;
 using Snooper.Rendering.Systems;
 using Snooper.UI;
+using System.Threading.Tasks;
 
 namespace Snooper.Rendering.Components.Mesh;
 
@@ -18,6 +19,12 @@ namespace Snooper.Rendering.Components.Mesh;
 public class SkeletalMeshComponent : SkinnedMeshComponent
 {
     protected override DirtyFlags SupportedDirtyFlags => base.SupportedDirtyFlags | DirtyFlags.Animation;
+
+    private Task<IReadOnlyList<UAnimationAsset>>? _animationSearch;
+    private IReadOnlyList<UAnimationAsset> _compatibleAnimations = [];
+    private int _selectedAnimationIndex = -1;
+    private string? _animationSearchError;
+    private bool _animationSearchCompleted;
 
     public AnimationPlayback? Playback { get; private set; }
     public SequenceBaseDescriptor? Animation => Playback?.Animation;
@@ -97,6 +104,9 @@ public class SkeletalMeshComponent : SkinnedMeshComponent
     public override void DrawControls()
     {
         base.DrawControls();
+
+        DrawAnimationBrowser();
+
         if (Playback is not { } playback || Animation is not { } animation) return;
 
         var compatible = Animation.Skeleton.Guid == Descriptor.Skeleton?.Guid;
@@ -142,6 +152,100 @@ public class SkeletalMeshComponent : SkinnedMeshComponent
         });
     }
 
+    private void DrawAnimationBrowser()
+    {
+        if (!ImGui.CollapsingHeader("Animation Browser", ImGuiTreeNodeFlags.DefaultOpen)) return;
+
+        if (_animationSearch is { IsCompleted: true } search)
+        {
+            _animationSearch = null;
+            try
+            {
+                _compatibleAnimations = search.GetAwaiter().GetResult();
+                _animationSearchCompleted = true;
+                _selectedAnimationIndex = Animation is { } current
+                    ? IndexOfAnimation(current)
+                    : -1;
+                _animationSearchError = null;
+            }
+            catch (Exception e)
+            {
+                _compatibleAnimations = [];
+                _animationSearchCompleted = true;
+                _selectedAnimationIndex = -1;
+                _animationSearchError = e.Message;
+            }
+        }
+
+        ImGui.BeginDisabled(_animationSearch is { IsCompleted: false });
+        if (ImGui.Button(_animationSearchCompleted ? "Refresh animations" : "Find compatible animations"))
+        {
+            _animationSearchCompleted = false;
+            _animationSearchError = null;
+            _animationSearch = Bridge.FindCompatibleAnimationsAsync(Pose.Skeleton.Guid);
+        }
+        ImGui.EndDisabled();
+
+        if (_animationSearch is { IsCompleted: false })
+        {
+            ImGui.SameLine();
+            ImGui.TextDisabled("Searching game assets…");
+            return;
+        }
+
+        if (_animationSearchError is { } error)
+        {
+            ImGui.TextWrapped($"Could not find animations: {error}");
+            return;
+        }
+
+        if (_compatibleAnimations.Count == 0)
+        {
+            ImGui.TextDisabled(_animationSearchCompleted
+                ? "No compatible animations were found for this skeleton."
+                : "Find compatible animations for this skeleton.");
+            return;
+        }
+
+        ImGui.TextDisabled($"{_compatibleAnimations.Count:N0} compatible animations");
+        ImGui.SameLine();
+        if (ImGui.Button("Previous")) SelectAnimation(_selectedAnimationIndex <= 0 ? _compatibleAnimations.Count - 1 : _selectedAnimationIndex - 1);
+        ImGui.SameLine();
+        if (ImGui.Button("Next")) SelectAnimation((_selectedAnimationIndex + 1) % _compatibleAnimations.Count);
+
+        var preview = _selectedAnimationIndex >= 0 && _selectedAnimationIndex < _compatibleAnimations.Count
+            ? _compatibleAnimations[_selectedAnimationIndex].Name
+            : "Choose an animation";
+        if (ImGui.BeginCombo("##CompatibleAnimations", preview))
+        {
+            for (var i = 0; i < _compatibleAnimations.Count; i++)
+            {
+                var animation = _compatibleAnimations[i];
+                var selected = i == _selectedAnimationIndex;
+                if (ImGui.Selectable($"{animation.Name}  —  {animation.Path}", selected)) SelectAnimation(i);
+                if (selected) ImGui.SetItemDefaultFocus();
+            }
+            ImGui.EndCombo();
+        }
+    }
+
+    private int IndexOfAnimation(SequenceBaseDescriptor current)
+    {
+        for (var i = 0; i < _compatibleAnimations.Count; i++)
+        {
+            if (_compatibleAnimations[i].Name == current.Name && _compatibleAnimations[i].GetCleanPath() == current.Path)
+                return i;
+        }
+        return -1;
+    }
+
+    private void SelectAnimation(int index)
+    {
+        if (index < 0 || index >= _compatibleAnimations.Count) return;
+        _selectedAnimationIndex = index;
+        SetAnimation(_compatibleAnimations[index]);
+    }
+
     private void DrawInfoPopup()
     {
         var viewport = ImGui.GetMainViewport();
@@ -163,3 +267,4 @@ public class SkeletalMeshComponent : SkinnedMeshComponent
 
     public override object Clone() => new SkeletalMeshComponent(this);
 }
+

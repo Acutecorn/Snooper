@@ -1,6 +1,10 @@
 using CUE4Parse_Conversion;
 using CUE4Parse_Conversion.Options;
+using CUE4Parse.UE4.Assets.Exports.Animation;
+using CUE4Parse.UE4.Objects.Core.Misc;
 using Serilog;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Snooper.Hosting;
 
@@ -10,6 +14,9 @@ public interface IBridgeHost
     public string ImGuiIniPath { get; }
 
     public bool CanBrowseAssets => false;
+
+    public Task<IReadOnlyList<UAnimationAsset>> FindCompatibleAnimationsAsync(FGuid skeletonGuid, CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<UAnimationAsset>>([]);
 
 #if DEBUG
     public bool SuppressViewerLogs { get; set; }
@@ -31,3 +38,4 @@ internal sealed class StandaloneHost : IBridgeHost
     public ExportSession Session { get; } = new();
     public void ShowExportSession() => throw new NotImplementedException();
 }
+

@@ -1,8 +1,12 @@
 using CUE4Parse_Conversion;
 using CUE4Parse.UE4.Assets.Exports;
+using CUE4Parse.UE4.Assets.Exports.Animation;
+using CUE4Parse.UE4.Objects.Core.Misc;
 using Snooper.Core;
 using Snooper.Rendering.Components.Mesh;
 using Snooper.UI;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Snooper.Hosting;
 
@@ -29,6 +33,8 @@ public static class Bridge
     };
 
     public static void RequestAnimation(SkeletalMeshComponent target) => Request(AssetRequest.Animation(target));
+    public static Task<IReadOnlyList<UAnimationAsset>> FindCompatibleAnimationsAsync(FGuid skeletonGuid, CancellationToken cancellationToken = default)
+        => Host.FindCompatibleAnimationsAsync(skeletonGuid, cancellationToken);
     public static void RequestParameter(Type assetType, object subject, string text, Action<UObject> apply) => Request(AssetRequest.Parameter(assetType, subject, text, apply));
     // public static void RequestMaterial(MeshComponent target, MaterialSection section) => Request(AssetRequest.Material(target, section));
 
@@ -92,3 +98,4 @@ public static class Bridge
 
     private sealed record Delivery(AssetRequest Request, UObject Asset);
 }
+
