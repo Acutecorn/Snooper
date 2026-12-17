@@ -108,7 +108,7 @@ public class SkeletalMeshComponent : SkinnedMeshComponent
     {
         base.DrawControls();
 
-        DrawAnimationBrowser();
+        UpdateAnimationSearch();
 
         if (Playback is not { } playback || Animation is not { } animation) return;
 
@@ -155,96 +155,57 @@ public class SkeletalMeshComponent : SkinnedMeshComponent
         });
     }
 
-    private void DrawAnimationBrowser()
+    public IReadOnlyList<AnimationAssetReference> CompatibleAnimations => _compatibleAnimations;
+    public AnimationSearchProgress? AnimationSearchProgress => _animationSearchProgress;
+    public bool AnimationSearchCompleted => _animationSearchCompleted;
+    public bool IsSearchingAnimations => _animationSearch is { IsCompleted: false };
+    public string? AnimationSearchError => _animationSearchError;
+    public int SelectedAnimationIndex => _selectedAnimationIndex;
+
+    public void FindCompatibleAnimations()
     {
-        if (!ImGui.CollapsingHeader("Animation Browser", ImGuiTreeNodeFlags.DefaultOpen)) return;
+        if (IsSearchingAnimations) return;
 
-        if (_animationSearch is { IsCompleted: true } search)
-        {
-            _animationSearch = null;
-            try
-            {
-                _compatibleAnimations = search.GetAwaiter().GetResult();
-                _animationSearchCompleted = true;
-                _selectedAnimationIndex = Animation is { } current
-                    ? IndexOfAnimation(current)
-                    : -1;
-                _animationSearchError = null;
-            }
-            catch (Exception e)
-            {
-                _compatibleAnimations = [];
-                _animationSearchCompleted = true;
-                _selectedAnimationIndex = -1;
-                _animationSearchError = e.Message;
-            }
-        }
+        _animationSearchCompleted = false;
+        _animationSearchError = null;
+        _animationSearchProgress = new AnimationSearchProgress(0, 0, 0, 0);
+        _animationSearch = Bridge.FindCompatibleAnimationsAsync(
+            Pose.Skeleton.Guid,
+            new Progress<AnimationSearchProgress>(progress => _animationSearchProgress = progress));
+    }
 
-        ImGui.BeginDisabled(_animationSearch is { IsCompleted: false });
-        if (ImGui.Button(_animationSearchCompleted ? "Refresh animations" : "Find compatible animations"))
+    public void UpdateAnimationSearch()
+    {
+        if (_animationSearch is not { IsCompleted: true } search) return;
+
+        _animationSearch = null;
+        try
         {
-            _animationSearchCompleted = false;
+            _compatibleAnimations = search.GetAwaiter().GetResult();
+            _animationSearchCompleted = true;
+            _selectedAnimationIndex = Animation is { } current ? IndexOfAnimation(current) : -1;
             _animationSearchError = null;
-            _animationSearchProgress = new AnimationSearchProgress(0, 0, 0, 0);
-            _animationSearch = Bridge.FindCompatibleAnimationsAsync(
-                Pose.Skeleton.Guid,
-                new Progress<AnimationSearchProgress>(progress => _animationSearchProgress = progress));
         }
-        ImGui.EndDisabled();
-
-        if (_animationSearch is { IsCompleted: false })
+        catch (Exception e)
         {
-            ImGui.SameLine();
-            ImGui.TextDisabled("Searching game assets…");
-            if (_animationSearchProgress is { } progress)
-            {
-                var fraction = progress.TotalFiles > 0 ? (float) progress.FilesScanned / progress.TotalFiles : 0f;
-                ImGui.ProgressBar(fraction, new Vector2(-1, 0), $"{progress.FilesScanned:N0}/{progress.TotalFiles:N0} packages · {progress.CompatibleAnimations:N0} matches · {progress.CandidateAnimations:N0} animation assets checked");
-            }
-            return;
-        }
-
-        if (_animationSearchError is { } error)
-        {
-            ImGui.TextWrapped($"Could not find animations: {error}");
-            return;
-        }
-
-        if (_animationSearchCompleted && _animationSearchProgress is { } completedProgress)
-            ImGui.TextDisabled($"{_compatibleAnimations.Count:N0} compatible animations found · scanned {completedProgress.FilesScanned:N0} packages ({completedProgress.CandidateAnimations:N0} animation assets checked)");
-
-        if (_compatibleAnimations.Count == 0)
-        {
-            ImGui.TextDisabled(_animationSearchCompleted
-                ? "No compatible animations were found for this skeleton."
-                : "Find compatible animations for this skeleton.");
-            return;
-        }
-
-        if (_animationSearchProgress is null)
-            ImGui.TextDisabled($"{_compatibleAnimations.Count:N0} compatible animations");
-        ImGui.SameLine();
-        if (ImGui.Button("Previous")) SelectAnimation(_selectedAnimationIndex <= 0 ? _compatibleAnimations.Count - 1 : _selectedAnimationIndex - 1);
-        ImGui.SameLine();
-        if (ImGui.Button("Next")) SelectAnimation((_selectedAnimationIndex + 1) % _compatibleAnimations.Count);
-
-        var preview = _selectedAnimationIndex >= 0 && _selectedAnimationIndex < _compatibleAnimations.Count
-            ? _compatibleAnimations[_selectedAnimationIndex].Name
-            : "Choose an animation";
-        if (ImGui.BeginCombo("##CompatibleAnimations", preview))
-        {
-            for (var i = 0; i < _compatibleAnimations.Count; i++)
-            {
-                var animation = _compatibleAnimations[i];
-                var selected = i == _selectedAnimationIndex;
-                if (ImGui.Selectable($"{animation.Name}  —  {animation.Path}", selected)) SelectAnimation(i);
-                if (selected) ImGui.SetItemDefaultFocus();
-            }
-            ImGui.EndCombo();
+            _compatibleAnimations = [];
+            _animationSearchCompleted = true;
+            _selectedAnimationIndex = -1;
+            _animationSearchError = e.Message;
         }
     }
 
+    public void SelectCompatibleAnimation(int index) => SelectAnimation(index);
+
+    public void SelectRelativeAnimation(int delta)
+    {
+        if (_compatibleAnimations.Count == 0) return;
+        var index = _selectedAnimationIndex < 0 ? 0 : (_selectedAnimationIndex + delta + _compatibleAnimations.Count) % _compatibleAnimations.Count;
+        SelectAnimation(index);
+    }
+
     private int IndexOfAnimation(SequenceBaseDescriptor current)
+    {
     {
         for (var i = 0; i < _compatibleAnimations.Count; i++)
         {
