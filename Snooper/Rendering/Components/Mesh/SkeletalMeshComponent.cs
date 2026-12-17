@@ -206,7 +206,6 @@ public class SkeletalMeshComponent : SkinnedMeshComponent
 
     private int IndexOfAnimation(SequenceBaseDescriptor current)
     {
-    {
         for (var i = 0; i < _compatibleAnimations.Count; i++)
         {
             if (_compatibleAnimations[i].Name == current.Name && _compatibleAnimations[i].Path == current.Path)
