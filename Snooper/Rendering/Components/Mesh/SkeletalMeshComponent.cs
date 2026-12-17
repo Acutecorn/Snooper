@@ -9,8 +9,6 @@ using Serilog;
 using Snooper.Core;
 using Snooper.Extensions;
 using Snooper.Hosting;
-using Snooper.Extensions;
-using Snooper.Hosting;
 using Snooper.Rendering.Components.Descriptors.Animations;
 using Snooper.Rendering.Components.Transforms;
 using Snooper.Rendering.Systems;
@@ -24,8 +22,9 @@ public class SkeletalMeshComponent : SkinnedMeshComponent
 {
     protected override DirtyFlags SupportedDirtyFlags => base.SupportedDirtyFlags | DirtyFlags.Animation;
 
-    private Task<IReadOnlyList<UAnimationAsset>>? _animationSearch;
-    private IReadOnlyList<UAnimationAsset> _compatibleAnimations = [];
+    private Task<IReadOnlyList<AnimationAssetReference>>? _animationSearch;
+    private IReadOnlyList<AnimationAssetReference> _compatibleAnimations = [];
+    private AnimationSearchProgress? _animationSearchProgress;
     private int _selectedAnimationIndex = -1;
     private string? _animationSearchError;
     private bool _animationSearchCompleted;
@@ -186,7 +185,10 @@ public class SkeletalMeshComponent : SkinnedMeshComponent
         {
             _animationSearchCompleted = false;
             _animationSearchError = null;
-            _animationSearch = Bridge.FindCompatibleAnimationsAsync(Pose.Skeleton.Guid);
+            _animationSearchProgress = new AnimationSearchProgress(0, 0, 0, 0);
+            _animationSearch = Bridge.FindCompatibleAnimationsAsync(
+                Pose.Skeleton.Guid,
+                new Progress<AnimationSearchProgress>(progress => _animationSearchProgress = progress));
         }
         ImGui.EndDisabled();
 
@@ -194,6 +196,11 @@ public class SkeletalMeshComponent : SkinnedMeshComponent
         {
             ImGui.SameLine();
             ImGui.TextDisabled("Searching game assets…");
+            if (_animationSearchProgress is { } progress)
+            {
+                var fraction = progress.TotalFiles > 0 ? (float) progress.FilesScanned / progress.TotalFiles : 0f;
+                ImGui.ProgressBar(fraction, new Vector2(-1, 0), $"{progress.FilesScanned:N0}/{progress.TotalFiles:N0} packages · {progress.CompatibleAnimations:N0} matches · {progress.CandidateAnimations:N0} animation assets checked");
+            }
             return;
         }
 
@@ -211,7 +218,10 @@ public class SkeletalMeshComponent : SkinnedMeshComponent
             return;
         }
 
-        ImGui.TextDisabled($"{_compatibleAnimations.Count:N0} compatible animations");
+        if (_animationSearchProgress is { } completedProgress)
+            ImGui.TextDisabled($"{_compatibleAnimations.Count:N0} compatible animations found · scanned {completedProgress.FilesScanned:N0} packages ({completedProgress.CandidateAnimations:N0} animation assets checked)");
+        else
+            ImGui.TextDisabled($"{_compatibleAnimations.Count:N0} compatible animations");
         ImGui.SameLine();
         if (ImGui.Button("Previous")) SelectAnimation(_selectedAnimationIndex <= 0 ? _compatibleAnimations.Count - 1 : _selectedAnimationIndex - 1);
         ImGui.SameLine();
@@ -226,7 +236,7 @@ public class SkeletalMeshComponent : SkinnedMeshComponent
             {
                 var animation = _compatibleAnimations[i];
                 var selected = i == _selectedAnimationIndex;
-                if (ImGui.Selectable($"{animation.Name}  —  {animation.GetCleanPath() ?? animation.Name}", selected)) SelectAnimation(i);
+                if (ImGui.Selectable($"{animation.Name}  —  {animation.Path}", selected)) SelectAnimation(i);
                 if (selected) ImGui.SetItemDefaultFocus();
             }
             ImGui.EndCombo();
@@ -237,7 +247,7 @@ public class SkeletalMeshComponent : SkinnedMeshComponent
     {
         for (var i = 0; i < _compatibleAnimations.Count; i++)
         {
-            if (_compatibleAnimations[i].Name == current.Name && _compatibleAnimations[i].GetCleanPath() == current.Path)
+            if (_compatibleAnimations[i].Name == current.Name && _compatibleAnimations[i].Path == current.Path)
                 return i;
         }
         return -1;
@@ -247,7 +257,7 @@ public class SkeletalMeshComponent : SkinnedMeshComponent
     {
         if (index < 0 || index >= _compatibleAnimations.Count) return;
         _selectedAnimationIndex = index;
-        SetAnimation(_compatibleAnimations[index]);
+        SetAnimation(Bridge.LoadAnimation(_compatibleAnimations[index]));
     }
 
     private void DrawInfoPopup()
