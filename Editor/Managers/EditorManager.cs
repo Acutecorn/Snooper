@@ -33,6 +33,7 @@ public class EditorManager(GameWindow wnd, IFileProvider fileProvider) : Interfa
         // new ContentWidget(),
         new MorphTargetWidget(),
         _skeletonTree,
+        new AnimationBrowserWidget(),
         _materialInspector,
         new TextureInspectorWidget(),
     ];
@@ -59,6 +60,12 @@ public class EditorManager(GameWindow wnd, IFileProvider fileProvider) : Interfa
         }
     }
     internal bool IsSkeletonTreeOpen => _skeletonTree.IsOpen;
+    private bool? _showSkeletonOverlay;
+    internal bool ShowSkeletonOverlay
+    {
+        get => _showSkeletonOverlay ?? IsSkeletonTreeOpen;
+        set => _showSkeletonOverlay = value;
+    }
     internal bool _resetLayout;
 
     public override void Update(float delta)
@@ -125,6 +132,7 @@ public class EditorManager(GameWindow wnd, IFileProvider fileProvider) : Interfa
             DockBuilder.Dock(Settings.MorphTargetsWindow, side);
             DockBuilder.Dock(Settings.MaterialInspectorWindow, side);
             DockBuilder.Dock(Settings.SkeletonWindow, side);
+            DockBuilder.Dock("Animations", side);
             DockBuilder.Dock(Settings.TimelineWindow, timeline);
             DockBuilder.Dock(Settings.LogWindow, logs);
             DockBuilder.Dock(Settings.SceneHierarchyWindow, hierarchy);
